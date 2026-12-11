@@ -676,12 +676,16 @@ class BaseDiscovery:
         candidate: DiscoveryCandidate,
         *,
         template_first: bool = True,
+        preferred: str | None = None,
     ) -> Generator[DiscoveryPath]:
         """Yield unique confirmed paths referenced by a discovery candidate."""
         result = candidate.result
         seen: set[str] = set()
         template = result.get("template")
         files_by_path = getattr(self.finder, "_files_by_path", {})
+        if preferred is not None and preferred in files_by_path:
+            seen.add(preferred)
+            yield files_by_path[preferred]
         template_path = files_by_path.get(template) if template is not None else None
         paths = (
             ([template_path] if template_path is not None else []) + candidate.paths
@@ -784,7 +788,7 @@ class BaseDiscovery:
                 if fnmatch.fnmatch(hint, escape_mask(mask)):
                     paths = list(self.finder._mask_records(hint))  # ruff: ignore[private-member-access]
                     if paths:
-                        yield DiscoveryCandidate({"filemask": hint}, paths)
+                        yield DiscoveryCandidate({"filemask": hint}, paths, hinted=True)
         for path in self.filter_files():
             parts = list(path.parts)
             if eager:

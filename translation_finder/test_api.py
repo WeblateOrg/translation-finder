@@ -1139,6 +1139,32 @@ class DiscoveryLimitsTest(DiscoveryTestCase):
                     results = discover(root, limits=limits)
                 self.assertEqual(results[0]["file_format"], "json-nested")
                 self.assertFalse(results.truncated)
+                self.assertFalse(results.sniff_limit_reasons)
             results = discover(root, limits=DiscoveryLimits.unlimited())
             self.assertEqual(results[0]["file_format"], "go-i18n-json")
             self.assertFalse(results.truncated)
+            self.assertFalse(results.sniff_limit_reasons)
+
+    def test_sniff_limit_diagnostics_preserve_cli_exit_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = pathlib.Path(tmpdir)
+            for language in ("en", "cs"):
+                (root / f"messages_{language}.json").write_text("[]", encoding="utf-8")
+            limits = DiscoveryLimits(sniff_max_files=1, sniff_max_bytes=2)
+            results = discover(root, limits=limits)
+            self.assertFalse(results.truncated)
+            self.assertEqual(
+                results.sniff_limit_reasons,
+                {DiscoveryLimit.SNIFF_BYTES, DiscoveryLimit.SNIFF_FILES},
+            )
+            stderr = StringIO()
+            with patch("sys.stderr", stderr):
+                status = cli(
+                    stdout=StringIO(),
+                    args=[tmpdir, "--sniff-max-files", "1", "--sniff-max-bytes", "2"],
+                )
+            self.assertEqual(status, 0)
+            self.assertIn(
+                "Format or encoding detection may be incomplete", stderr.getvalue()
+            )
+            self.assertIn("limits: sniff-bytes, sniff-files", stderr.getvalue())

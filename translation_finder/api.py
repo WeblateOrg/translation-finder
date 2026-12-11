@@ -82,7 +82,8 @@ def discover(  # ruff: ignore[too-many-arguments]
     even with unlimited budgets.
 
     Discovery is bounded to avoid excessive work on crafted repositories.
-    Inspect truncated and limit_reasons on the returned results for limit status.
+    Inspect truncated and limit_reasons on the returned results for limit status,
+    and sniff_limit_reasons for exhausted content sampling allowances.
     """
     _validate_discovery_inputs(hint, source_language)
     limits = limits if limits is not None else DiscoveryLimits()
@@ -139,9 +140,26 @@ def discover(  # ruff: ignore[too-many-arguments]
             if hasattr(result_iterator, "close"):
                 result_iterator.close()
             break
+    sniff_limit_reasons = {
+        reason
+        for maximum, remaining, reason in (
+            (
+                limits.sniff_max_files,
+                sniff_budget.remaining_files,
+                DiscoveryLimit.SNIFF_FILES,
+            ),
+            (
+                limits.sniff_max_bytes,
+                sniff_budget.remaining_bytes,
+                DiscoveryLimit.SNIFF_BYTES,
+            ),
+        )
+        if maximum and remaining == 0
+    }
     discovery_results = DiscoveryResults(
         results,
         limit_reasons=discovery_budget.limit_reasons | finder.limit_reasons,
+        sniff_limit_reasons=sniff_limit_reasons,
     )
     discovery_results.sort()
     return discovery_results
@@ -279,6 +297,13 @@ def cli(stdout: TextIO | None = None, args: list[str] | None = None) -> int:
         for key, value in sorted(match.items()):
             print(f"{_escape_terminal(key):15}: {_escape_terminal(value)}", file=stdout)
         print(file=stdout)
+    if results.sniff_limit_reasons:
+        reasons = ", ".join(sorted(results.sniff_limit_reasons))
+        print(  # ruff: ignore[print]
+            "warning: Content sampling reached its resource limit. "
+            f"Format or encoding detection may be incomplete (limits: {reasons})",
+            file=sys.stderr,
+        )
     if results.truncated:
         reasons = ", ".join(sorted(results.limit_reasons))
         print(  # ruff: ignore[print]
