@@ -247,6 +247,11 @@ class Finder:
         ]
         self._files.sort(key=operator.itemgetter(0))
         self._files_by_path = dict(self._files)
+        self._mask_matches_cache: dict[str, tuple[DiscoveryPath, ...]] = {}
+        self._wildcard_paths_indexed = False
+
+    def _index_wildcard_paths(self) -> None:
+        """Build the indexes used by wildcard path queries."""
         self._files_by_name: dict[str, list[FileMatchItem]] = {}
         for file_item in self._files:
             relative_path = file_item[0]
@@ -280,7 +285,7 @@ class Finder:
             os.path.normcase(item[0].rsplit("/", 1)[-1])[::-1]
             for item in self._files_by_reversed_filename
         ]
-        self._mask_matches_cache: dict[str, tuple[DiscoveryPath, ...]] = {}
+        self._wildcard_paths_indexed = True
 
     def _index_directory_components(self) -> dict[str, list[range]]:
         """Store sorted file ranges for literal directory components."""
@@ -529,6 +534,8 @@ class Finder:
 
     def _mask_candidates(self, mask: str) -> Iterator[FileMatchItem]:
         """Return the narrowest indexed candidates for a wildcard mask."""
+        if not self._wildcard_paths_indexed:
+            self._index_wildcard_paths()
         options: list[tuple[int, Iterator[FileMatchItem]]] = []
 
         def add(items: list[FileMatchItem], positions: range) -> None:

@@ -87,8 +87,8 @@ class _QtRootFoundError(Exception):
     """Stop Qt XML parsing after the root element."""
 
 
-class _QtEntityDeclarationError(expat.ExpatError):
-    """Reject custom entities during Qt XML parsing."""
+class _XMLEntityDeclarationError(expat.ExpatError):
+    """Reject custom entities during XML sampling."""
 
 
 class _TomlScanLimitError(Exception):
@@ -108,23 +108,24 @@ class _TomlScanBudget:
         self.remaining -= 1
 
 
+def _deny_xml_entity(*_args: object) -> None:
+    """Reject custom entities before Expat can expand them."""
+    raise _XMLEntityDeclarationError
+
+
 def _get_qt_ts_version(content: str) -> str | None:
-    """Return the version from a Qt TS root element."""
+    """Return the Qt version, an empty string for a versionless TS, or None."""
     version: str | None = None
     parser = expat.ParserCreate()
 
     def handle_start(name: str, attributes: dict[str, str]) -> None:
         nonlocal version
         if name == "TS":
-            version = attributes.get("version")
+            version = attributes.get("version", "")
         raise _QtRootFoundError
 
-    def deny_entity(*_args: object) -> None:
-        """Reject custom entities before Expat can expand them."""
-        raise _QtEntityDeclarationError
-
     parser.StartElementHandler = handle_start
-    parser.EntityDeclHandler = deny_entity
+    parser.EntityDeclHandler = _deny_xml_entity
     try:
         parser.Parse(content, False)  # ruff: ignore[boolean-positional-value-in-call]
     except _QtRootFoundError:
@@ -742,31 +743,6 @@ class GettextDiscovery(BaseDiscovery):
 
 
 @register_discovery
-class QtDiscovery(BaseDiscovery):
-    """Qt Linguist files discovery."""
-
-    file_format = "ts"
-    mask = "*.ts"
-    new_base_mask = "*.ts"
-
-    def adjust_format(self, candidate: DiscoveryCandidate) -> None:
-        """Detect legacy Qt Linguist files based on the TS root version."""
-        result = candidate.result
-        path = next(iter(candidate.paths), None)
-        if path is None:
-            return
-
-        sample = _new_format_sniff_budget(self).read(self.finder, path)
-        if sample is None:
-            return
-        content = _decode_sample_content(sample[0])
-
-        version = _get_qt_ts_version(content)
-        if version is not None and version.startswith("1."):
-            result["file_format"] = "ts1"
-
-
-@register_discovery
 class XliffDiscovery(BaseDiscovery):
     """XLIFF files discovery."""
 
@@ -1046,10 +1022,65 @@ class JavaDiscovery(EncodingDiscovery):
         yield mask.replace("_*", "")
         yield from super().possible_templates(language, mask)
 
+    def _is_xwiki_bundle(self, template: str) -> bool:
+        """Recognize resource bundles in a module or its parent checkout."""
+        parts = template.split("/")
+        return (
+            parts[-1] == "ApplicationResources.properties"
+            and "/src/main/resources/" in f"/{template}"
+            and any(
+                part == "xwiki" or part.startswith("xwiki-")
+                for part in (self.finder.root.name, *parts[:-1])
+            )
+        )
+
+    def get_masks(
+        self, *, eager: bool = False, hint: str | None = None
+    ) -> Generator[DiscoveryCandidate]:
+        """Include conventional source-only XWiki Java bundles."""
+        candidates = super().get_masks(eager=eager, hint=hint)
+        if eager:
+            yield from candidates
+            return
+
+        seen: set[str] = set()
+        for candidate in candidates:
+            seen.add(candidate.result["filemask"])
+            yield candidate
+
+        for path in self.finder._filter_file_records(  # ruff: ignore[private-member-access]
+            r"applicationresources\.properties",
+            r"(?:.*/)?src/main/resources(?:/.*)?",
+            candidate_names=("ApplicationResources.properties",),
+        ):
+            template = path.as_posix()
+            filemask = f"{template.removesuffix('.properties')}_*.properties"
+            if filemask not in seen and self._is_xwiki_bundle(template):
+                yield DiscoveryCandidate(
+                    {
+                        "filemask": filemask,
+                        "template": template,
+                        "file_format": "xwiki-java-properties",
+                    },
+                    [path],
+                )
+
     def adjust_format(self, candidate: DiscoveryCandidate) -> None:
         """Override detected format, based on the file content."""
         result = candidate.result
-        self.adjust_encoding(candidate)
+        if "file_format" not in result or result["file_format"] == "properties":
+            variant = self._detect_properties_variant(candidate)
+            if variant is not None:
+                result["file_format"] = variant
+        if result.get("file_format") == "xwiki-java-properties":
+            self.normalize_encoding_parameters(result)
+        else:
+            self.adjust_encoding(candidate)
+
+    def _detect_properties_variant(self, candidate: DiscoveryCandidate) -> str | None:
+        """Classify a Java bundle before spending budget on charset detection."""
+        if self._is_xwiki_bundle(candidate.result.get("template", "")):
+            return "xwiki-java-properties"
         budget = _new_format_sniff_budget(self)
         for path in self._result_paths(candidate):
             if budget.exhausted:
@@ -1063,13 +1094,50 @@ class JavaDiscovery(EncodingDiscovery):
                 or "XWiki Core localization" in content
                 or "# XWiki" in content
             ):
-                result["file_format"] = "xwiki-java-properties"
-                self.normalize_encoding_parameters(result)
-                return
+                return "xwiki-java-properties"
             if GWT_PLURAL_RE.search(content):
-                result["file_format"] = "gwt"
-                self.normalize_encoding_parameters(result)
-                return
+                return "gwt"
+        return None
+
+
+@register_discovery
+class QtDiscovery(BaseDiscovery):
+    """Qt Linguist files discovery."""
+
+    file_format = "ts"
+    mask = "*.ts"
+    new_base_mask = "*.ts"
+
+    def include_candidate(self, candidate: DiscoveryCandidate, *, eager: bool) -> bool:
+        """Confirm a Qt root in automatic discovery and detect its version."""
+        result = candidate.result
+        budget = _new_format_sniff_budget(self)
+        new_base = result.get("new_base")
+        template = result.get("template")
+        confirmed: tuple[str, str] | None = None
+        template_confirmed = False
+        for path in self._result_paths(candidate, preferred=new_base):
+            if not is_real_path(path):
+                continue
+            name = path.as_posix()
+            if budget.exhausted or (confirmed is not None and name != template):
+                break
+            sample = budget.read(self.finder, path)
+            if sample is None:
+                continue
+            version = _get_qt_ts_version(_decode_sample_content(sample[0]))
+            if version is not None:
+                confirmed = confirmed or (name, version)
+                if name == template:
+                    template_confirmed = True
+                    break
+        if confirmed is None:
+            return candidate.hinted or not any(map(is_real_path, candidate.paths))
+        if not template_confirmed and not candidate.hinted:
+            result.pop("template", None)
+        result["new_base"], version = confirmed
+        result["file_format"] = "ts1" if version.startswith("1.") else "ts"
+        return True
 
 
 @register_discovery
@@ -1709,6 +1777,55 @@ class DTDDiscovery(BaseDiscovery):
     mask = "*.dtd"
 
 
+def _is_xwiki_translation_source(content: str, *, complete: bool) -> bool:
+    """Identify a source document containing the XWiki translation class."""
+    object_depth = 2
+    class_depth = 3
+    depth = 0
+    source = False
+    in_object = False
+    class_name: list[str] | None = None
+    translation = False
+
+    def start(name: str, attributes: dict[str, str]) -> None:
+        nonlocal depth, source, in_object, class_name
+        depth += 1
+        if depth == 1:
+            source = (
+                name == "xwikidoc"
+                and "locale" in attributes
+                and not attributes["locale"]
+            )
+        elif source and depth == object_depth:
+            in_object = name == "object"
+        elif in_object and depth == class_depth and name == "className":
+            class_name = []
+
+    def end(_name: str) -> None:
+        nonlocal depth, class_name, translation
+        if depth == class_depth and class_name is not None:
+            translation |= (
+                "".join(class_name).strip() == "XWiki.TranslationDocumentClass"
+            )
+            class_name = None
+        depth -= 1
+
+    def text(data: str) -> None:
+        if class_name is not None:
+            class_name.append(data)
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = text
+    parser.EntityDeclHandler = _deny_xml_entity
+    try:
+        parser.Parse(content, complete)
+    except expat.ExpatError:
+        return False
+    return translation
+
+
 @register_discovery
 class FlatXMLDiscovery(MonoTemplateDiscovery):
     """Flat XML files discovery."""
@@ -1717,9 +1834,48 @@ class FlatXMLDiscovery(MonoTemplateDiscovery):
     mask = "*.xml"
     requires_template = True
 
+    def get_masks(
+        self, *, eager: bool = False, hint: str | None = None
+    ) -> Generator[DiscoveryCandidate]:
+        """Include source-only XWiki translation documents."""
+        candidates = super().get_masks(eager=eager, hint=hint)
+        if eager:
+            yield from candidates
+            return
+
+        seen: set[str] = set()
+        for candidate in candidates:
+            seen.add(candidate.result["filemask"])
+            yield candidate
+
+        for path in self.finder._filter_mask_records(  # ruff: ignore[private-member-access]
+            ("*translations.xml",)
+        ):
+            template = path.as_posix()
+            stem, extension = template.rsplit(".", 1)
+            filemask = f"{stem}.*.{extension}"
+            if filemask in seen or not is_real_path(path):
+                continue
+            if self._run_sniff_budget is not None and self._run_sniff_budget.exhausted:
+                break
+            sample = self._read_run_sniff_sample(path)
+            if sample is not None and _is_xwiki_translation_source(
+                _decode_sample_content(sample[0]), complete=sample[1]
+            ):
+                yield DiscoveryCandidate(
+                    {
+                        "filemask": filemask,
+                        "template": template,
+                        "file_format": "xwiki-page-properties",
+                    },
+                    [path],
+                )
+
     def adjust_format(self, candidate: DiscoveryCandidate) -> None:
         """Override detected format, based on the file content."""
         result = candidate.result
+        if result.get("file_format") == "xwiki-page-properties":
+            return
         budget = _new_format_sniff_budget(self)
         for path in self._result_paths(candidate):
             if budget.exhausted:

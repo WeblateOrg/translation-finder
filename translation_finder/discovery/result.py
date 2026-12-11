@@ -38,6 +38,8 @@ class DiscoveryLimit(StrEnum):
     PATH_LENGTH = "path-length"
     PATH_BYTES = "path-bytes"
     MATCH_CHECKS = "match-checks"
+    SNIFF_FILES = "sniff-files"
+    SNIFF_BYTES = "sniff-bytes"
 
 
 class ResultMeta(TypedDict):
@@ -68,11 +70,19 @@ class DiscoveryCandidate:
 
     result: ResultDict
     paths: list[DiscoveryPath] = field(default_factory=list)
+    hinted: bool = False
     _known_paths: set[PathKey] = field(init=False, repr=False)
 
-    def __init__(self, result: ResultDict, paths: Iterable[DiscoveryPath] = ()) -> None:
+    def __init__(
+        self,
+        result: ResultDict,
+        paths: Iterable[DiscoveryPath] = (),
+        *,
+        hinted: bool = False,
+    ) -> None:
         self.result = result
         self.paths = []
+        self.hinted = hinted
         self._known_paths = set()
         self.merge_paths(paths)
 
@@ -147,9 +157,11 @@ class DiscoveryResults(list[DiscoveryResult]):  # ruff: ignore[subclass-builtin]
         results: Iterable[DiscoveryResult] = (),
         *,
         limit_reasons: Iterable[DiscoveryLimit] = (),
+        sniff_limit_reasons: Iterable[DiscoveryLimit] = (),
     ) -> None:
         super().__init__(results)
         self.limit_reasons = frozenset(limit_reasons)
+        self.sniff_limit_reasons = frozenset(sniff_limit_reasons)
 
     @property
     def truncated(self) -> bool:

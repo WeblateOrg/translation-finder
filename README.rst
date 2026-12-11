@@ -241,12 +241,14 @@ the allowance, discovery keeps completed resources, stops processing Transifex
 configuration, and reports ``transifex-interpolation``. This safeguard applies
 even with ``--unlimited``.
 
-The CLI prints collected matches to stdout, including partial results. Exit
-status 0 means discovery finished with no reported limit reason. Content
-sampling is best effort, so exhausting a sniff budget can affect detection
-without setting a truncation flag. When discovery reports truncation, the CLI
-prints one warning listing the reasons to stderr and exits with status 3.
-Invalid arguments produce exit status 2.
+The CLI prints collected matches to stdout, including partial results. When
+discovery reports truncation, the CLI prints a warning listing the reasons to
+stderr and exits with status 3. Invalid arguments produce exit status 2.
+When a positive run-wide content-sampling allowance is fully consumed, the
+CLI also warns that format or encoding detection may be incomplete and lists
+the exhausted allowance (``sniff-files``, ``sniff-bytes``, or both).
+These warnings leave the exit status unchanged. Setting either sampling
+allowance to zero disables sampling.
 
 Python callers can import ``DiscoveryLimits`` from ``translation_finder.api``
 and pass it as the keyword-only ``limits`` argument to ``discover()``. Defaults
@@ -255,7 +257,9 @@ match the CLI. Setting a field to ``None`` disables that limit.
 Fixed safeguards such as the Transifex interpolation allowance still apply.
 Negative values raise ``ValueError``. High-level discovery reports truncation
 through ``results.truncated`` and ``results.limit_reasons`` without emitting a
-Python warning for truncation. Format detection can issue its own warnings,
+Python warning for truncation. ``results.sniff_limit_reasons`` separately lists
+fully consumed positive run-wide content-sampling allowances.
+Format detection can issue its own warnings,
 for example when a JSON template cannot be parsed.
 ``max_results=0`` returns before scanning the tree and conservatively reports
 truncation. Direct ``Finder`` use has the same scan and matching defaults and

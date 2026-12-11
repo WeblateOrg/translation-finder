@@ -803,6 +803,7 @@ class FinderTest(TestCase):  # ruff: ignore[too-many-public-methods]
         self.assertFalse(finder._files)
         self.assertEqual(finder.limit_reasons, {DiscoveryLimit.DEPTH})
         unlimited = Finder(pathlib.PurePath(), mock=(files, []), max_depth=None)
+        self.assertEqual(list(unlimited.mask_matches("*.po")), paths)
         self.assertEqual(len(unlimited._component_ranges), 70)
 
     def test_shared_component_ranges(self) -> None:
@@ -815,7 +816,6 @@ class FinderTest(TestCase):  # ruff: ignore[too-many-public-methods]
                 "c/shared/fr.po",
             ]
         )
-        self.assertEqual(finder._component_ranges["shared"], [range(2), range(3, 5)])
         budget = MatchBudget(4)
         self.assertEqual(
             list(finder.mask_matches("*/shared/*", budget=budget)),
@@ -825,7 +825,22 @@ class FinderTest(TestCase):  # ruff: ignore[too-many-public-methods]
                 if "shared" in name
             ],
         )
+        self.assertEqual(finder._component_ranges["shared"], [range(2), range(3, 5)])
         self.assertFalse(budget.truncated)
+
+    def test_wildcard_indexes_are_built_on_first_wildcard(self) -> None:
+        finder = self.get_finder(["locale/en.po", "locale/fr.po"])
+        with patch.object(
+            finder, "_index_wildcard_paths", wraps=finder._index_wildcard_paths
+        ) as build:
+            self.assertEqual(
+                list(finder.mask_matches("locale/en.po")),
+                [pathlib.PurePath("locale/en.po")],
+            )
+            build.assert_not_called()
+            self.assertEqual(len(list(finder.mask_matches("locale/*.po"))), 2)
+            self.assertEqual(len(list(finder.mask_matches("*/fr.po"))), 1)
+            build.assert_called_once_with()
 
     def test_mock_count_limits(self) -> None:
         path = pathlib.PurePath("a")
