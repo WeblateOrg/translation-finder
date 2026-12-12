@@ -4,6 +4,15 @@ Changelog
 Unreleased
 ----------
 
+* Discover source-only XWiki Java resource bundles and XWiki XML translation documents.
+* Reserve charset detection for Java properties formats that use it, giving
+  other candidates more opportunities for format detection.
+* Report exhausted content-sampling allowances through
+  ``DiscoveryResults.sniff_limit_reasons`` and warn on the command line.
+* Confirm Qt Linguist XML during automatic ``.ts`` discovery to avoid reporting
+  TypeScript sources as translation catalogs.
+* Defer building wildcard path indexes until discovery needs them.
+
 3.11.0
 ------
 

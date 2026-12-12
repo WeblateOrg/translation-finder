@@ -1461,6 +1461,35 @@ class QtTest(DiscoveryTestCase):
             ],
         )
 
+    def test_validates_exact_source_outside_language_mask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            child = root / "parent/child"
+            child.mkdir(parents=True)
+            (root / "parent/app_.ts").write_text(
+                '<TS version="1.1"/>', encoding="utf-8"
+            )
+            (child / "app_fr.ts").write_text("<TS/>", encoding="utf-8")
+            template = child / "app_en.ts"
+            template.write_text("<TS/>", encoding="utf-8")
+            expected: ResultDict = {
+                "filemask": "parent/child/app_*.ts",
+                "new_base": "parent/app_.ts",
+                "file_format": "ts1",
+            }
+            finder = Finder(root)
+            discovery = QtDiscovery(finder)
+            self.assert_discovery(
+                discovery.discover(),
+                [{**expected, "template": "parent/child/app_en.ts"}],
+            )
+            template.write_text("export const value = 1;", encoding="utf-8")
+            limited = QtDiscovery(finder)
+            limited._set_run_sniff_budget(base_module.SniffBudget(None, 1))
+            self.assert_discovery(limited.discover(), [expected])
+            template.unlink()
+            self.assert_discovery(discovery.discover(), [expected])
+
     def test_new_base_candidates_are_indexed_once(self) -> None:
         finder = self.get_finder(
             [f"d0/d1/d2/d3/comp{i}/en.ts" for i in range(1000)],
@@ -1564,13 +1593,16 @@ class QtTest(DiscoveryTestCase):
                     ],
                 )
 
-    def test_unrecognized_content_defaults_to_version_2(self) -> None:
+    def test_typescript_requires_an_explicit_hint(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmppath = Path(tmpdir)
-            (tmppath / "cs.ts").write_text("not XML", encoding="utf-8")
+            (tmppath / "cs.ts").write_text("export const value = 1;", encoding="utf-8")
+            discovery = QtDiscovery(Finder(tmppath))
 
+            self.assert_discovery(discovery.discover(), [])
+            self.assert_discovery(discovery.discover(eager=True), [])
             self.assert_discovery(
-                QtDiscovery(Finder(tmppath)).discover(),
+                discovery.discover(hint="*.ts"),
                 [
                     {
                         "filemask": "*.ts",
@@ -1580,7 +1612,7 @@ class QtTest(DiscoveryTestCase):
                 ],
             )
 
-    def test_malformed_prolog_defaults_to_version_2(self) -> None:
+    def test_rejects_malformed_prolog(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmppath = Path(tmpdir)
             (tmppath / "cs.ts").write_text(
@@ -1588,23 +1620,78 @@ class QtTest(DiscoveryTestCase):
                 encoding="utf-8",
             )
 
+            self.assert_discovery(QtDiscovery(Finder(tmppath)).discover(), [])
+
+    def test_missing_file_cannot_confirm_qt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            path = root / "en.ts"
+            path.touch()
+            discovery = QtDiscovery(Finder(root))
+            path.unlink()
+            self.assert_discovery(discovery.discover(), [])
+
+    def test_finds_versionless_catalog_beside_typescript(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "app_aa.ts").write_text("export const a = 1;", encoding="utf-8")
+            (root / "app_en.ts").write_text("export const b = 2;", encoding="utf-8")
+            (root / "app_fr.ts").write_text("<TS language='fr'/>", encoding="utf-8")
+            discovery = QtDiscovery(Finder(root))
             self.assert_discovery(
-                QtDiscovery(Finder(tmppath)).discover(),
+                discovery.discover(),
                 [
                     {
-                        "filemask": "*.ts",
+                        "filemask": "app_*.ts",
                         "file_format": "ts",
-                        "new_base": "cs.ts",
-                    },
+                        "new_base": "app_fr.ts",
+                    }
                 ],
             )
+            self.assert_discovery(
+                discovery.discover(eager=True),
+                [{"filemask": "*.ts", "file_format": "ts", "new_base": "app_fr.ts"}],
+            )
 
-    def test_missing_file_defaults_to_version_2(self) -> None:
-        result: ResultDict = {"filemask": "missing.ts"}
-        discovery = QtDiscovery(self.get_finder([]))
-        discovery.adjust_format(self.get_candidate(discovery, result))
+    def test_validates_template_when_new_base_is_confirmed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "app_aa.ts").write_text("<TS/>", encoding="utf-8")
+            (root / "app_fr.ts").write_text("<TS/>", encoding="utf-8")
+            template = root / "app_en.ts"
+            template.write_text("export const value = 1;", encoding="utf-8")
+            discovery = QtDiscovery(Finder(root))
+            result: ResultDict = {
+                "filemask": "app_*.ts",
+                "new_base": "app_aa.ts",
+                "template": "app_en.ts",
+            }
+            self.assertTrue(
+                discovery.include_candidate(
+                    self.get_candidate(discovery, result), eager=False
+                )
+            )
+            self.assertNotIn("template", result)
+            self.assertEqual(result["new_base"], "app_aa.ts")
+            template.unlink()
+            result["template"] = "app_en.ts"
+            self.assertTrue(
+                discovery.include_candidate(
+                    self.get_candidate(discovery, result), eager=False
+                )
+            )
+            self.assertEqual(result["new_base"], "app_aa.ts")
+            self.assertNotIn("template", result)
 
-        self.assertEqual(result, {"filemask": "missing.ts"})
+    def test_qt_validation_respects_sniff_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "en.ts").write_text("<TS/>", encoding="utf-8")
+            discovery = QtDiscovery(Finder(root))
+            discovery._set_run_sniff_budget(base_module.SniffBudget(0, 0))
+            with patch.object(Finder, "open", side_effect=AssertionError):
+                self.assert_discovery(discovery.discover(), [])
+                self.assertEqual(len(list(discovery.discover(hint="*.ts"))), 1)
 
     def test_po_mono_template(self) -> None:
         discovery = GettextDiscovery(
@@ -1862,6 +1949,28 @@ class StringsdictTest(DiscoveryTestCase):
 
 
 class JavaTest(DiscoveryTestCase):
+    def test_normalizes_encoding_after_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "gwt_en.properties").write_text("key[one]=one", encoding="utf-8")
+            (root / "xwiki_en.properties").write_text(
+                "# XWiki\nkey=value", encoding="utf-8"
+            )
+            discovery = JavaDiscovery(Finder(root))
+            for name, file_format, expected in (
+                ("gwt", "gwt", {"gwt_encoding": "utf-16"}),
+                ("xwiki", "xwiki-java-properties", None),
+            ):
+                with self.subTest(file_format=file_format):
+                    result: ResultDict = {
+                        "filemask": f"{name}_*.properties",
+                        "file_format_params": {"properties_encoding": "utf-16"},
+                    }
+                    with patch.object(discovery, "detect_encoding", return_value=None):
+                        discovery.adjust_format(self.get_candidate(discovery, result))
+                    self.assertEqual(result["file_format"], file_format)
+                    self.assertEqual(result.get("file_format_params"), expected)
+
     def test_basic(self) -> None:
         discovery = JavaDiscovery(
             self.get_finder(
@@ -1939,14 +2048,6 @@ class JavaTest(DiscoveryTestCase):
                 )
 
     def test_xwiki_properties(self) -> None:
-        class DetectionResult:
-            encoding = "utf_8"
-
-        class Detection:
-            @staticmethod
-            def best() -> DetectionResult:
-                return DetectionResult()
-
         with tempfile.TemporaryDirectory() as tmpdir:
             tmppath = Path(tmpdir)
             (tmppath / "xwiki").mkdir()
@@ -1955,7 +2056,7 @@ class JavaTest(DiscoveryTestCase):
             (tmppath / "xwiki/messages_cs.properties").write_text(content)
 
             discovery = JavaDiscovery(Finder(tmppath))
-            with patch.object(base_module, "from_bytes", return_value=Detection()):
+            with patch.object(base_module, "from_bytes") as detect:
                 self.assert_discovery(
                     discovery.discover(),
                     [
@@ -1966,6 +2067,52 @@ class JavaTest(DiscoveryTestCase):
                         },
                     ],
                 )
+            detect.assert_not_called()
+
+    def test_xwiki_checkout_keeps_format_after_first_translation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "xwiki-app"
+            resources = root / "src/main/resources"
+            resources.mkdir(parents=True)
+            for suffix in ("", "_fr"):
+                bundle = resources / f"ApplicationResources{suffix}.properties"
+                bundle.write_text("key=value", encoding="utf-8")
+                self.assert_discovery(
+                    JavaDiscovery(Finder(root)).discover(),
+                    [
+                        {
+                            "filemask": "src/main/resources/ApplicationResources_*.properties",
+                            "template": "src/main/resources/ApplicationResources.properties",
+                            "file_format": "xwiki-java-properties",
+                        }
+                    ],
+                )
+
+    def test_xwiki_source_only_properties(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            for module in ("xwiki-app", "xwiki-existing", "ordinary-app"):
+                resources = root / module / "src/main/resources"
+                resources.mkdir(parents=True)
+                (resources / "ApplicationResources.properties").write_text(
+                    "hello=world\n", encoding="utf-8"
+                )
+            (
+                root
+                / "xwiki-existing/src/main/resources/ApplicationResources_fr.properties"
+            ).write_text("hello=bonjour\n", encoding="utf-8")
+            results = JavaDiscovery(Finder(root)).discover()
+            self.assert_discovery(
+                results,
+                [
+                    {
+                        "filemask": f"{module}/src/main/resources/ApplicationResources_*.properties",
+                        "file_format": "xwiki-java-properties",
+                        "template": f"{module}/src/main/resources/ApplicationResources.properties",
+                    }
+                    for module in ("xwiki-app", "xwiki-existing")
+                ],
+            )
 
 
 class JoomlaTest(DiscoveryTestCase):
@@ -4850,6 +4997,53 @@ class CatkeysDiscoveryTest(DiscoveryTestCase):
 
 
 class FlatXMLDiscoveryTest(DiscoveryTestCase):
+    def test_xwiki_source_only_translation_documents(self) -> None:
+        source = """<xwikidoc locale="">
+  <object><className>XWiki.TranslationDocumentClass</className></object>
+</xwikidoc>"""
+        localized = source.replace('locale=""', 'locale="cs"')
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            for name, content in (
+                ("OnlyTranslations.xml", source),
+                ("ExistingTranslations.xml", source),
+                ("ExistingTranslations.cs.xml", localized),
+                ("LocalizedTranslations.xml", localized),
+                ("MalformedTranslations.xml", source.removesuffix("</xwikidoc>")),
+                ("OtherTranslations.xml", source.replace("xwikidoc", "resources")),
+                (
+                    "CommentTranslations.xml",
+                    '<xwikidoc locale=""><!-- ' + source + " --></xwikidoc>",
+                ),
+            ):
+                (root / name).write_text(content, encoding="utf-8")
+            (root / "MultibyteTranslations.XML").write_text(source, encoding="utf-16")
+            self.assert_discovery(
+                FlatXMLDiscovery(Finder(root)).discover(),
+                [
+                    {
+                        "filemask": f"{stem}.*.{extension}",
+                        "file_format": "xwiki-page-properties",
+                        "template": f"{stem}.{extension}",
+                        "new_base": f"{stem}.{extension}",
+                    }
+                    for stem, extension in (
+                        ("OnlyTranslations", "xml"),
+                        ("ExistingTranslations", "xml"),
+                        ("MultibyteTranslations", "XML"),
+                    )
+                ],
+            )
+
+    def test_xwiki_source_only_respects_sniff_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "Translations.xml").touch()
+            discovery = FlatXMLDiscovery(Finder(root))
+            discovery._set_run_sniff_budget(base_module.SniffBudget(0, 0))
+            with patch.object(Finder, "open", side_effect=AssertionError):
+                self.assert_discovery(discovery.discover(), [])
+
     def test_basic(self) -> None:
         discovery = FlatXMLDiscovery(
             self.get_finder(
