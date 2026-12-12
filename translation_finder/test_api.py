@@ -40,7 +40,7 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         generated = 0
 
         class ExpandingDiscovery(BaseDiscovery):
-            def discover(  # ruff: ignore[no-self-use]
+            def discover(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryResult]:
                 nonlocal generated
@@ -71,7 +71,7 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         generated = 0
 
         class ExactDiscovery(BaseDiscovery):
-            def discover(  # ruff: ignore[no-self-use]
+            def discover(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryResult]:
                 nonlocal generated
@@ -103,7 +103,7 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         class FirstDiscovery(BaseDiscovery):
             file_format = "json"
 
-            def get_masks(  # ruff: ignore[no-self-use]
+            def get_masks(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryCandidate]:
                 nonlocal generated
@@ -135,7 +135,7 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         class ExactDiscovery(BaseDiscovery):
             file_format = "json"
 
-            def get_masks(  # ruff: ignore[no-self-use]
+            def get_masks(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryCandidate]:
                 nonlocal generated
@@ -167,7 +167,7 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         class SingleCandidateDiscovery(BaseDiscovery):
             file_format = "json"
 
-            def get_masks(  # ruff: ignore[no-self-use]
+            def get_masks(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryCandidate]:
                 nonlocal generated

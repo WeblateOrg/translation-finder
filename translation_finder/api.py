@@ -57,7 +57,7 @@ def register_discovery(cls: DiscoveryT) -> DiscoveryT:
     return cls
 
 
-def discover(  # ruff: ignore[too-many-arguments]
+def discover(  # ruff: ignore[too-many-parameters]
     root: PurePath | str,
     *,
     mock: PathMockType | None = None,

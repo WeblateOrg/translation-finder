@@ -159,7 +159,7 @@ class MatchBudget:
 class Finder:
     """Finder for files which might be considered translations."""
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         root: PurePath | str,
         mock: PathMockType | None = None,
@@ -450,7 +450,7 @@ class Finder:
                 break
             pending.extend(reversed(child_dirs))
 
-    def _list_directory(  # ruff: ignore[too-many-arguments,too-many-branches]
+    def _list_directory(  # ruff: ignore[too-many-parameters,too-many-branches]
         self,
         root: PurePath,
         parent_text: str,
