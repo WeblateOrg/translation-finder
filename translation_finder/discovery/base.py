@@ -626,7 +626,7 @@ class BaseDiscovery:
         """Check whether finder has a storage."""
         return self.finder.has_file(name)
 
-    def get_language_aliases(self, language: str) -> list[str]:  # ruff:ignore[no-self-use]
+    def get_language_aliases(self, language: str) -> list[str]:  # ruff:ignore[unused-self]
         """Language code aliases."""
         return [language]
 
@@ -665,7 +665,7 @@ class BaseDiscovery:
         if self.file_format_params is not None and "file_format_params" not in result:
             result["file_format_params"] = self.file_format_params.copy()
 
-    def adjust_format(  # ruff: ignore[no-self-use]
+    def adjust_format(  # ruff: ignore[unused-self]
         self, candidate: DiscoveryCandidate
     ) -> None:
         """Override detected format, based on the file content."""
@@ -696,7 +696,7 @@ class BaseDiscovery:
             seen.add(key)
             yield path
 
-    def include_candidate(  # ruff: ignore[no-self-use]
+    def include_candidate(  # ruff: ignore[unused-self]
         self, candidate: DiscoveryCandidate, *, eager: bool
     ) -> bool:
         """Return whether a fully adjusted candidate should be emitted."""
@@ -842,7 +842,7 @@ class MonoTemplateDiscovery(BaseDiscovery):
 
     uses_template = True
 
-    def fill_in_new_base(self, result: ResultDict) -> None:  # ruff:ignore[no-self-use]
+    def fill_in_new_base(self, result: ResultDict) -> None:  # ruff:ignore[unused-self]
         """Extend the result for new_base and intermediate parameters."""
         if "new_base" not in result and "template" in result:
             result["new_base"] = result["template"]

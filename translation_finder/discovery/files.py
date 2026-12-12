@@ -1536,7 +1536,7 @@ class XLSXDiscovery(CSVDiscovery):
     file_format = "xlsx"
     mask = "*.xlsx"
 
-    def adjust_format(  # ruff: ignore[no-self-use]
+    def adjust_format(  # ruff: ignore[unused-self]
         self, candidate: DiscoveryCandidate
     ) -> None:
         """Keep Excel files on the Excel format."""

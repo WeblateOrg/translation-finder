@@ -158,7 +158,7 @@ class DiscoveryBaseTest(DiscoveryTestCase):
         class DirectoryDiscovery(BaseDiscovery):
             file_format = "txt"
 
-            def filter_files(self) -> Generator[PurePath]:  # ruff:ignore[no-self-use]
+            def filter_files(self) -> Generator[PurePath]:  # ruff:ignore[unused-self]
                 yield PurePath("locale/en-US")
 
         discovery = DirectoryDiscovery(self.get_finder([]))
@@ -475,7 +475,7 @@ class DiscoveryPathIndexTest(DiscoveryTestCase):
         class DuplicateDiscovery(BaseDiscovery):
             file_format = "json"
 
-            def get_masks(  # ruff: ignore[no-self-use]
+            def get_masks(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryCandidate]:
                 nonlocal generated
@@ -669,7 +669,7 @@ class DiscoveryPathIndexTest(DiscoveryTestCase):
                 super().__init__(finder)
                 self.inspected: list[DiscoveryPath] = []
 
-            def get_masks(  # ruff: ignore[no-self-use]
+            def get_masks(  # ruff: ignore[unused-self]
                 self, *, eager: bool = False, hint: str | None = None
             ) -> Generator[DiscoveryCandidate]:
                 del eager, hint
