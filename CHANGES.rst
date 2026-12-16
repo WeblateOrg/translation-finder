@@ -4,6 +4,10 @@ Changelog
 Unreleased
 ----------
 
+3.12.0
+------
+
+* Released on 16th December 2026.
 * Skip files and directories with a literal ``*`` in their names to prevent
   discovery from generating overlapping file masks.
 * Discover source-only XWiki Java resource bundles and XWiki XML translation documents.
@@ -14,6 +18,8 @@ Unreleased
 * Confirm Qt Linguist XML during automatic ``.ts`` discovery to avoid reporting
   TypeScript sources as translation catalogs.
 * Defer building wildcard path indexes until discovery needs them.
+* Require ``weblate-language-data`` 2026.11.1 or newer.
+* Updated test tooling, CI actions, and pre-commit hooks.
 
 3.11.0
 ------
