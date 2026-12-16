@@ -78,6 +78,8 @@ def discover(  # ruff: ignore[too-many-parameters]
 
     File masks and the optional hint use * as their only wildcard; question
     marks and brackets are literal characters.
+    Discovery skips files and directories with a literal * in their names
+    below the discovery root.
     A hint or source language longer than 400 characters raises ValueError,
     even with unlimited budgets.
 

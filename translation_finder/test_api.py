@@ -334,6 +334,20 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
         self.assertFalse(results.truncated)
         self.assertEqual(results.limit_reasons, frozenset())
 
+    def test_discover_skips_literal_asterisks(self) -> None:
+        paths = ["app*/cs.po", "app*/de.po", "app-one/cs.po", "app-one/de.po", "x*.po"]
+        mock: PathMockType = (
+            [(PurePath(path), PurePath(path), path) for path in paths],
+            [],
+        )
+        for eager, hint in ((False, None), (True, None), (False, "x*.po")):
+            with self.subTest(eager=eager, hint=hint):
+                results = discover(PurePath(), mock=mock, eager=eager, hint=hint)
+                self.assertEqual(
+                    [result["filemask"] for result in results], ["app-one/*.po"]
+                )
+                self.assertFalse(results.truncated)
+
     def test_discover_literal_hint(self) -> None:
         paths = [
             "data?.po",

@@ -4,6 +4,8 @@ Changelog
 Unreleased
 ----------
 
+* Skip files and directories with a literal ``*`` in their names to prevent
+  discovery from generating overlapping file masks.
 * Discover source-only XWiki Java resource bundles and XWiki XML translation documents.
 * Reserve charset detection for Java properties formats that use it, giving
   other candidates more opportunities for format detection.

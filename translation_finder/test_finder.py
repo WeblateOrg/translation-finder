@@ -749,6 +749,34 @@ class FinderTest(TestCase):  # ruff: ignore[too-many-public-methods]
         self.assertEqual(finder.dirnames, {"nested"})
         self.assertFalse(finder.limit_reasons)
 
+    @skipUnless(
+        os.name == "posix", "Requires literal asterisks in filenames"
+    )  # pragma: no cover
+    def test_exclude_literal_asterisks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = pathlib.Path(tmpdir) / "repo*"
+            (root / "nested" / "app*").mkdir(parents=True)
+            (root / "nested" / "app*" / "cs.po").touch()
+            (root / "nested" / "app*.po").touch()
+            (root / "nested" / "cs.po").touch()
+            finder = Finder(root, max_entries=4)
+
+        self.assertEqual(finder.filenames, {"nested/cs.po"})
+        self.assertEqual(finder.dirnames, {"nested"})
+        self.assertFalse(finder.limit_reasons)
+
+    def test_mock_literal_asterisks_count_toward_entry_limit(self) -> None:
+        directory = pathlib.PurePath("app*")
+        files = [pathlib.PurePath(name) for name in ("app*/cs.po", "cs.po")]
+        mock: PathMockType = (
+            [(path, path, path.as_posix()) for path in files],
+            [(directory, directory, directory.as_posix())],
+        )
+        finder = Finder(pathlib.PurePath(), mock=mock, max_entries=2)
+        self.assertFalse(finder.dirnames)
+        self.assertFalse(finder.filenames)
+        self.assertEqual(finder.limit_reasons, {DiscoveryLimit.ENTRIES})
+
     def test_scan_with_relative_root(self) -> None:
         with tempfile.TemporaryDirectory(dir=pathlib.Path.cwd()) as tmpdir:
             root = pathlib.Path(tmpdir).relative_to(pathlib.Path.cwd())
