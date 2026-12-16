@@ -94,6 +94,9 @@ discovery root, and ``filemask`` identifies the translation files belonging to
 that configuration. File masks, including discovery hints, use ``*`` as their
 only wildcard. Question marks and brackets match literal characters, so paths
 such as ``src/[locale]/*.json`` preserve their bracketed directory names.
+Discovery skips files and directories below the discovery root whose names
+contain a literal ``*`` because file masks cannot represent it unambiguously.
+
 Custom discovery selectors needing multiple alternatives should provide a tuple
 of masks, for example ``("resources.resx", "resources.resw")``.
 

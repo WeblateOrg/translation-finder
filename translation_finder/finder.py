@@ -335,7 +335,7 @@ class Finder:
         for absolute, relative, path in mock[1]:
             if not self._consume_entry():
                 return files, dirs
-            if not self._path_length_allowed(path):
+            if "*" in path or not self._path_length_allowed(path):
                 continue
             if self.max_depth is not None and path.count("/") + 1 > self.max_depth:
                 self._walk_limit_reasons.add(DiscoveryLimit.DEPTH)
@@ -349,7 +349,7 @@ class Finder:
         for absolute, relative, path in mock[0]:
             if not self._consume_entry():
                 break
-            if not self._path_length_allowed(path):
+            if "*" in path or not self._path_length_allowed(path):
                 continue
             if self.max_depth is not None and path.count("/") > self.max_depth:
                 self._walk_limit_reasons.add(DiscoveryLimit.DEPTH)
@@ -475,7 +475,8 @@ class Finder:
                 if match.is_symlink():
                     continue
                 is_dir = match.is_dir(follow_symlinks=False)
-                if self._excluded_name(match.name):
+                # File masks cannot represent a literal asterisk.
+                if "*" in match.name or self._excluded_name(match.name):
                     continue
                 if is_dir:
                     relative_path = prefix + match.name
