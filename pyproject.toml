@@ -24,7 +24,7 @@ test = [
 ]
 types = [
   "ty==1.4.0",
-  "mypy==2.4.1"
+  "mypy==2.5.0"
 ]
 package-lint = [
   "check-manifest==0.51",
