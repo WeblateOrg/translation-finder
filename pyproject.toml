@@ -23,7 +23,7 @@ test = [
   "pytest-github-actions-annotate-failures==0.4.3"
 ]
 types = [
-  "ty==1.4.0",
+  "ty==1.5.0",
   "mypy==2.5.0"
 ]
 package-lint = [
