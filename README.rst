@@ -97,6 +97,10 @@ such as ``src/[locale]/*.json`` preserve their bracketed directory names.
 Discovery skips files and directories below the discovery root whose names
 contain a literal ``*`` because file masks cannot represent it unambiguously.
 
+Discovery recognizes language codes with both a script and a region, such as
+``ff-Latn-SN`` and ``uz_Cyrl_UZ``. For example, ``messages_uz_Cyrl_UZ.po``
+produces the mask ``messages_*.po``.
+
 Custom discovery selectors needing multiple alternatives should provide a tuple
 of masks, for example ``("resources.resx", "resources.resw")``.
 

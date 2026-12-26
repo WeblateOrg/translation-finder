@@ -387,12 +387,18 @@ class BaseDiscovery:
 
         if "_" in code:
             lang, country = code.split("_", 1)
-            if (
-                lang in LANGUAGES
-                and lang not in LANGUAGES_BLACKLIST
-                and cls.is_country_code(country)
-            ):
-                return True
+            if lang not in LANGUAGES or lang in LANGUAGES_BLACKLIST:
+                return False
+            if "_" in country:
+                script, region = country.split("_", 1)
+                return script in LOCALES and (
+                    region in COUNTRIES
+                    or (
+                        re.fullmatch(r"[0-9]{3}", region) is not None
+                        and f"{lang}_{region}" in LANGUAGES
+                    )
+                )
+            return cls.is_country_code(country)
 
         return False
 
@@ -449,6 +455,10 @@ class BaseDiscovery:
                         "".join(tokens[pos : pos + 3]),
                     ):
                         end = pos + 3
+                        if pos + 5 <= len(tokens) and self._is_wildcard_language_code(
+                            "".join(tokens[pos : pos + 5]),
+                        ):
+                            end = pos + 5
                     # Skip possible language codes in middle of string
                     if pos != 0 and end != len(tokens) and tokens[end] != ".":
                         continue
