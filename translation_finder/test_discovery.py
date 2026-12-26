@@ -446,6 +446,24 @@ class DiscoveryPathIndexTest(DiscoveryTestCase):
         self.assertFalse(budget.consume_candidate())
         self.assertTrue(budget.truncated)
 
+    def test_script_and_region(self) -> None:
+        discovery = GettextDiscovery(self.get_finder(["ff-Latn-SN/messages.po"]))
+        self.assertEqual(
+            list(discovery.discover()),
+            [{"filemask": "*/messages.po", "file_format": "po"}],
+        )
+        self.assertEqual(
+            discovery.get_wildcard("messages_uz_Cyrl_UZ.po"), "messages_*.po"
+        )
+        for code in (
+            "ff-SN-Latn",
+            "ff-Latn-Cyrl",
+            "ff-Latn-invalid",
+            "ff-Latn-SN-extra",
+        ):
+            with self.subTest(code=code):
+                self.assertFalse(BaseDiscovery.is_language_code(code))
+
     def test_language_masks_per_path_are_bounded(self) -> None:
         codes = sorted(
             code
