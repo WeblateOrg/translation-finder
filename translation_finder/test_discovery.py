@@ -464,6 +464,15 @@ class DiscoveryPathIndexTest(DiscoveryTestCase):
             with self.subTest(code=code):
                 self.assertFalse(BaseDiscovery.is_language_code(code))
 
+    def test_script_with_numeric_region(self) -> None:
+        discovery = GettextDiscovery(self.get_finder([]))
+        self.assertEqual(
+            discovery.get_wildcard("messages_es_Latn_419.po"), "messages_*.po"
+        )
+        self.assertTrue(BaseDiscovery.is_language_code("en-Latn-150"))
+        self.assertFalse(BaseDiscovery.is_language_code("ff-Latn-419"))
+        self.assertFalse(BaseDiscovery.is_language_code("de-Latn-1901"))
+
     def test_language_masks_per_path_are_bounded(self) -> None:
         codes = sorted(
             code
