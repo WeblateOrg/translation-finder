@@ -391,7 +391,13 @@ class BaseDiscovery:
                 return False
             if "_" in country:
                 script, region = country.split("_", 1)
-                return script in LOCALES and region in COUNTRIES
+                return script in LOCALES and (
+                    region in COUNTRIES
+                    or (
+                        re.fullmatch(r"[0-9]{3}", region) is not None
+                        and f"{lang}_{region}" in LANGUAGES
+                    )
+                )
             return cls.is_country_code(country)
 
         return False
