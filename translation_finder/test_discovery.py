@@ -5327,6 +5327,27 @@ class XLIFFFormatVariantsTest(DiscoveryTestCase):
             results = list(XliffDiscovery(Finder(path)).discover())
             self.assertEqual(results[0]["file_format"], "xliff2")
 
+    def test_xliff2_prefixed_placeables(self) -> None:
+        for element, expected in (
+            ("<x:pc/>", "placeables"),
+            ("<x:sc/>", "placeables"),
+            ("<x:ec/>", "placeables"),
+            ("<!-- <pc/> --><x:source/>", "plain"),
+            ("<x:pc", "plain"),
+        ):
+            with self.subTest(element=element), tempfile.TemporaryDirectory() as tmpdir:
+                path = Path(tmpdir)
+                content = (
+                    "<x:xliff xmlns:x='urn:oasis:names:tc:xliff:document:2.0' "
+                    f"version='2.1' srcLang='en'>{element}</x:xliff>"
+                )
+                for name in ("en.xlf", "cs.xlf"):
+                    (path / name).write_text(content, encoding="utf-8")
+
+                results = list(XliffDiscovery(Finder(path)).discover())
+                params = results[0]["file_format_params"]
+                self.assertEqual(params["xliff_placeables"], expected)
+
     def test_xliff2(self) -> None:
         """Test XLIFF 2.0 format detection."""
         finder = self.get_real_finder()

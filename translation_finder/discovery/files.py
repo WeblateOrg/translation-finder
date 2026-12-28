@@ -135,6 +135,25 @@ def _get_xml_root_version(content: str, root: str) -> str | None:
     return None
 
 
+def _has_xliff_placeables(content: str) -> bool:
+    """Detect inline codes by local element name in the bounded XML sample."""
+    found = False
+
+    def handle_start(name: str, _attributes: dict[str, str]) -> None:
+        nonlocal found
+        if name.rpartition(":")[2] in {"pc", "sc", "ec"}:
+            found = True
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = handle_start
+    parser.EntityDeclHandler = _deny_xml_entity
+    try:
+        parser.Parse(content, False)  # ruff: ignore[boolean-positional-value-in-call]
+    except expat.ExpatError:
+        return False
+    return found
+
+
 def _detect_utf32_encoding(content: bytes) -> str | None:
     """Detect standard UTF-32 byte orders from a BOM or XML opening marker."""
     if content.startswith((b"\x00\x00\xfe\xff", b"\xff\xfe\x00\x00")):
@@ -761,11 +780,12 @@ class XliffDiscovery(BaseDiscovery):
         if sample is None:
             return
         content, _complete = sample
-        version = _get_xml_root_version(_decode_sample_content(content), "xliff")
+        decoded = _decode_sample_content(content)
+        version = _get_xml_root_version(decoded, "xliff")
         if version in {"2.0", "2.1"}:
             result["file_format"] = "xliff2"
             params = result.setdefault("file_format_params", {})
-            if b"<pc" in content or b"<sc" in content or b"<ec" in content:
+            if _has_xliff_placeables(decoded):
                 params["xliff_placeables"] = "placeables"
             else:
                 params["xliff_placeables"] = "plain"
