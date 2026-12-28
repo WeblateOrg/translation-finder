@@ -4,6 +4,9 @@ Changelog
 Unreleased
 ----------
 
+* Detect XLIFF 2.0 and 2.1 from the root version attribute, including single
+  quotes, without mistaking a translation tool's version for the file format.
+
 3.12.0
 ------
 

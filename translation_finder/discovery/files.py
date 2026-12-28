@@ -83,8 +83,8 @@ CSV_FIELDNAMES = {
 }
 
 
-class _QtRootFoundError(Exception):
-    """Stop Qt XML parsing after the root element."""
+class _XMLRootFoundError(Exception):
+    """Stop XML parsing after the root element."""
 
 
 class _XMLEntityDeclarationError(expat.ExpatError):
@@ -113,22 +113,22 @@ def _deny_xml_entity(*_args: object) -> None:
     raise _XMLEntityDeclarationError
 
 
-def _get_qt_ts_version(content: str) -> str | None:
-    """Return the Qt version, an empty string for a versionless TS, or None."""
+def _get_xml_root_version(content: str, root: str) -> str | None:
+    """Return the expected root's version, an empty string if absent, or None for other roots."""
     version: str | None = None
     parser = expat.ParserCreate()
 
     def handle_start(name: str, attributes: dict[str, str]) -> None:
         nonlocal version
-        if name == "TS":
+        if name == root or (root == "xliff" and name.endswith(":xliff")):
             version = attributes.get("version", "")
-        raise _QtRootFoundError
+        raise _XMLRootFoundError
 
     parser.StartElementHandler = handle_start
     parser.EntityDeclHandler = _deny_xml_entity
     try:
         parser.Parse(content, False)  # ruff: ignore[boolean-positional-value-in-call]
-    except _QtRootFoundError:
+    except _XMLRootFoundError:
         return version
     except expat.ExpatError:
         return None
@@ -761,8 +761,8 @@ class XliffDiscovery(BaseDiscovery):
         if sample is None:
             return
         content, _complete = sample
-        # Check for XLIFF 2.0 first
-        if b'version="2.0"' in content or b'version="2.1"' in content:
+        version = _get_xml_root_version(_decode_sample_content(content), "xliff")
+        if version in {"2.0", "2.1"}:
             result["file_format"] = "xliff2"
             params = result.setdefault("file_format_params", {})
             if b"<pc" in content or b"<sc" in content or b"<ec" in content:
@@ -1125,7 +1125,7 @@ class QtDiscovery(BaseDiscovery):
             sample = budget.read(self.finder, path)
             if sample is None:
                 continue
-            version = _get_qt_ts_version(_decode_sample_content(sample[0]))
+            version = _get_xml_root_version(_decode_sample_content(sample[0]), "TS")
             if version is not None:
                 confirmed = confirmed or (name, version)
                 if name == template:
