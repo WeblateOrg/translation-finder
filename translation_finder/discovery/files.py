@@ -141,7 +141,7 @@ def _has_xliff_placeables(content: str) -> bool:
 
     def handle_start(name: str, _attributes: dict[str, str]) -> None:
         nonlocal found
-        if name.rpartition(":")[2] in {"pc", "sc", "ec"}:
+        if name.rpartition(":")[2] in {"pc", "sc", "ec", "ph"}:
             found = True
 
     parser = expat.ParserCreate()
