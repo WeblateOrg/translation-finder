@@ -1537,22 +1537,25 @@ class QtTest(DiscoveryTestCase):
     def test_ts_version_without_root_element(self) -> None:
         for content in ("", '<?xml version="1.0"?>'):
             with self.subTest(content=content):
-                self.assertIsNone(files_module._get_qt_ts_version(content))
+                self.assertIsNone(files_module._get_xml_root_version(content, "TS"))
 
     def test_ts_version_rejects_entity_declarations(self) -> None:
         self.assertIsNone(
-            files_module._get_qt_ts_version(
+            files_module._get_xml_root_version(
                 """<!DOCTYPE TS [
 <!ENTITY version "1.1">
 ]>
 <TS version="&version;"></TS>
-"""
+""",
+                "TS",
             )
         )
 
     def test_ts_version_accepts_safe_character_references(self) -> None:
         self.assertEqual(
-            files_module._get_qt_ts_version('<!DOCTYPE TS><TS version="1&#46;1"></TS>'),
+            files_module._get_xml_root_version(
+                '<!DOCTYPE TS><TS version="1&#46;1"></TS>', "TS"
+            ),
             "1.1",
         )
 
@@ -5287,6 +5290,7 @@ class XLIFFFormatVariantsTest(DiscoveryTestCase):
             content = """<?xml version="1.0" encoding="UTF-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file original="Localizable.strings" source-language="en" datatype="plaintext">
+    <header><tool tool-id="editor" tool-name="Editor" tool-version="2.0"/></header>
     <body>
       <trans-unit id="items:count:dict">
         <source>NSStringPluralRuleType</source>
@@ -5309,6 +5313,19 @@ class XLIFFFormatVariantsTest(DiscoveryTestCase):
                     },
                 ],
             )
+
+    def test_xliff2_single_quoted_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir)
+            content = (
+                "<x:xliff xmlns:x='urn:oasis:names:tc:xliff:document:2.0' "
+                "version = '2.1' srcLang='en'></x:xliff>"
+            )
+            for name in ("en.xlf", "cs.xlf"):
+                (path / name).write_text(content, encoding="utf-8")
+
+            results = list(XliffDiscovery(Finder(path)).discover())
+            self.assertEqual(results[0]["file_format"], "xliff2")
 
     def test_xliff2(self) -> None:
         """Test XLIFF 2.0 format detection."""
