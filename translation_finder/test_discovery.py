@@ -5329,6 +5329,9 @@ class XLIFFFormatVariantsTest(DiscoveryTestCase):
 
     def test_xliff2_prefixed_placeables(self) -> None:
         for element, expected in (
+            ('<ph id="1"/>', "placeables"),
+            ('<x:ph id="1"/>', "placeables"),
+            ("<x:phrase/>", "plain"),
             ("<x:pc/>", "placeables"),
             ("<x:sc/>", "placeables"),
             ("<x:ec/>", "placeables"),
