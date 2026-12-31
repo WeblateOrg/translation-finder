@@ -26,6 +26,7 @@ TRANSIFEX_CONFIG_MAX_BYTES = 1024 * 1024
 TRANSIFEX_CONFIG_MAX_FILES = 16
 TRANSIFEX_CONFIG_MAX_LINE_BYTES = 4096
 TRANSIFEX_CONFIG_TOTAL_MAX_BYTES = 1024 * 1024
+TRANSIFEX_CONFIG_TOTAL_MAX_LINES = 32_768
 
 
 @register_discovery
@@ -165,16 +166,10 @@ class TransifexDiscovery(BaseDiscovery):
             monolingual["file_format"] = "po-mono"
             yield monolingual
 
-    def get_masks(
-        self, *, eager: bool = False, hint: str | None = None
-    ) -> Generator[DiscoveryCandidate]:
-        """Return matches from Transifex files under a shared section allowance."""
+    def _iter_config_contents(self) -> Generator[str]:
+        """Validate complete configurations under shared byte and line limits."""
         remaining_bytes = TRANSIFEX_CONFIG_TOTAL_MAX_BYTES
-        interpolation_budget = InterpolationBudget()
-        run_budget = self._run_discovery_budget or DiscoveryBudget(
-            DISCOVERY_MAX_CANDIDATES
-        )
-        section_budget = DiscoveryBudget(run_budget.remaining_candidates)
+        remaining_lines = TRANSIFEX_CONFIG_TOTAL_MAX_LINES
         for config_count, path in enumerate(
             self.finder.filter_files(
                 "config",
@@ -197,13 +192,29 @@ class TransifexDiscovery(BaseDiscovery):
                 config_content = content.decode("utf-8-sig")
             except UnicodeDecodeError:
                 continue
-            if any(
-                len(line.rstrip("\r\n").encode("utf-8"))
-                > TRANSIFEX_CONFIG_MAX_LINE_BYTES
-                for line in StringIO(config_content, newline=None)
-            ):
-                continue
+            # Validate the entire file before building any section dictionaries.
+            for line in StringIO(config_content, newline=None):
+                if not remaining_lines:
+                    return
+                remaining_lines -= 1
+                if (
+                    len(line.rstrip("\r\n").encode("utf-8"))
+                    > TRANSIFEX_CONFIG_MAX_LINE_BYTES
+                ):
+                    break
+            else:
+                yield config_content
 
+    def get_masks(
+        self, *, eager: bool = False, hint: str | None = None
+    ) -> Generator[DiscoveryCandidate]:
+        """Return matches from Transifex files under a shared section allowance."""
+        interpolation_budget = InterpolationBudget()
+        run_budget = self._run_discovery_budget or DiscoveryBudget(
+            DISCOVERY_MAX_CANDIDATES
+        )
+        section_budget = DiscoveryBudget(run_budget.remaining_candidates)
+        for config_content in self._iter_config_contents():
             config = TransifexConfig(config_content, section_budget)
             if section_budget.truncated:
                 run_budget.reach_limit(DiscoveryLimit.CANDIDATES)

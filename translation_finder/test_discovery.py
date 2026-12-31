@@ -2778,6 +2778,56 @@ class TransifexDirectoryTest(DiscoveryTestCase):
                 self.assert_discovery(discovery.discover(), expected)
 
 
+class TransifexLineLimitTest(DiscoveryTestCase):
+    def test_config_total_line_limit(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch.object(transifex_module, "TRANSIFEX_CONFIG_TOTAL_MAX_LINES", 6),
+        ):
+            root = Path(tmpdir)
+            for name in ("a", "b", "c"):
+                path = root / name / ".tx" / "config"
+                path.parent.mkdir(parents=True)
+                path.write_bytes(
+                    f"[{name}]\r\nfile_filter={name}/<lang>.po\rtype=PO".encode()
+                )
+                (root / name / "cs.po").touch()
+            backend = TransifexDiscovery(Finder(root))
+            self.assertEqual(
+                [c.result["name"] for c in backend.get_masks()], ["a", "b"]
+            )
+            # A partial second file must not supply a resource or allow a retry.
+            second = root / "b" / ".tx" / "config"
+            with second.open("ab") as handle:
+                handle.write(b"\n# comment\n")
+            for eager in (False, True):
+                results = api_module.discover(
+                    root, eager=eager, limits=api_module.DiscoveryLimits.unlimited()
+                )
+                self.assertFalse(results.truncated)
+                self.assertEqual(
+                    [r["name"] for r in results if r.meta["origin"] == "Transifex"],
+                    ["a"],
+                )
+                self.assertTrue(
+                    any(r.meta["discovery"] == "GettextDiscovery" for r in results)
+                )
+
+    def test_config_line_limit_before_parsing(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch.object(transifex_module, "TRANSIFEX_CONFIG_TOTAL_MAX_LINES", 3),
+            patch.object(transifex_module, "TransifexConfig") as parser,
+        ):
+            root = Path(tmpdir)
+            path = root / ".tx" / "config"
+            path.parent.mkdir()
+            for line in ("-=\n", "key=value\n", "malformed\n", "\n"):
+                path.write_text(line * 4)
+                self.assertEqual(list(TransifexDiscovery(Finder(root)).get_masks()), [])
+            parser.assert_not_called()
+
+
 class TransifexTest(DiscoveryTestCase):
     def test_basic(self) -> None:
         discovery = TransifexDiscovery(self.get_real_finder())

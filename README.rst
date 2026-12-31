@@ -234,7 +234,11 @@ resource sections. Malformed assignments invalidate only their own section.
 Discovery attempts up to 16 Transifex configuration files per run, samples up
 to 1 MiB per file, and admits up to 1 MiB in total for parsing. It skips a
 file if its sample is incomplete or its contents exceed the remaining parsing
-allowance. A later, smaller file can still fit. A physical line longer than
+allowance. A later, smaller file can still fit. Discovery checks at most
+32,768 physical lines across all configurations, including comments and
+blank lines. If another line would exceed this allowance, discovery skips
+the entire current configuration and stops processing Transifex files.
+Results from earlier configurations are retained. A physical line longer than
 4096 UTF-8 bytes (excluding the line ending) skips the entire file. A resolved
 discovery value longer than 4096 UTF-8 bytes skips its section. These fixed
 safeguards apply even with ``--unlimited`` and can omit resources without
