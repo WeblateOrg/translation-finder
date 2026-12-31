@@ -3645,6 +3645,38 @@ class TOMLDiscoveryTest(DiscoveryTestCase):
         with patch.object(files_module, "TOML_SCAN_MAX_TOKENS", 1):
             self.assertFalse(files_module._is_go_i18n_toml(content))
 
+    def test_toml_shared_budget(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch.object(files_module, "TOML_SCAN_MAX_TOKENS", 2),
+            patch.object(files_module, "TOML_SCAN_TOTAL_MAX_TOKENS", 4),
+        ):
+            root = Path(tmpdir)
+            for name in ("a", "b", "c"):
+                directory = root / name
+                directory.mkdir()
+                prefix = "\n" if name == "a" else ""
+                (directory / "en.toml").write_text(prefix + "[[messages]]\nid = 1\n")
+                (directory / "cs.toml").touch()
+            (root / "cs.po").touch()
+            finder = Finder(root)
+            discovery = TOMLDiscovery(finder)
+            for eager in (False, True):
+                with patch.object(finder, "open", wraps=finder.open) as opened:
+                    self.assertEqual(
+                        [r["file_format"] for r in discovery.discover(eager=eager)],
+                        ["toml", "go-i18n-toml", "toml"],
+                    )
+                    self.assertEqual(opened.call_count, 2)
+            results = api_module.discover(
+                root, limits=api_module.DiscoveryLimits.unlimited()
+            )
+            self.assertFalse(results.truncated)
+            self.assertEqual(
+                sum(r["file_format"] == "go-i18n-toml" for r in results), 1
+            )
+            self.assertTrue(any(r["file_format"] == "po" for r in results))
+
     def test_toml_special_free_lines_use_budget(self) -> None:
         content = "messages\nid\n" + "a\n" * (1024 * 1024 // 2)
 

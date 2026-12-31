@@ -65,6 +65,7 @@ TOML_SPECIAL_RE = re.compile(r"""[#"']""")
 TOML_INLINE_NONSPACE_RE = re.compile(r"\S")
 TOML_INLINE_DELIMITER_RE = re.compile(r"[\[\]{},]")
 TOML_SCAN_MAX_TOKENS = 16_384
+TOML_SCAN_TOTAL_MAX_TOKENS = 65_536
 JSON_DETECT_MAX_DICTS = 4096
 JSON_DETECT_MAX_ENTRIES = 8192
 JSON_DETECT_MAX_DEPTH = 2048
@@ -99,13 +100,15 @@ class _TomlScanBudget:
     """Bound attacker-controlled TOML lines and tokens processed in Python."""
 
     def __init__(self) -> None:
-        self.remaining = TOML_SCAN_MAX_TOKENS
+        self.remaining = TOML_SCAN_TOTAL_MAX_TOKENS
+        self.file_remaining = TOML_SCAN_MAX_TOKENS
 
     def consume(self) -> None:
         """Charge one line or lexical token, or stop format detection."""
-        if self.remaining <= 0:
+        if self.remaining <= 0 or self.file_remaining <= 0:
             raise _TomlScanLimitError
         self.remaining -= 1
+        self.file_remaining -= 1
 
 
 def _deny_xml_entity(*_args: object) -> None:
@@ -536,13 +539,16 @@ def _find_toml_multiline_end(
     return position
 
 
-def _is_go_i18n_toml(content: str) -> bool:
+def _is_go_i18n_toml(content: str, budget: _TomlScanBudget | None = None) -> bool:
     """Detect go-i18n TOML using a bounded, linear lexical scan."""
     if "messages" not in content or "id" not in content:
         return False
 
+    if budget is None:
+        budget = _TomlScanBudget()
+    budget.file_remaining = TOML_SCAN_MAX_TOKENS
     try:
-        return _scan_go_i18n_toml(content, _TomlScanBudget())
+        return _scan_go_i18n_toml(content, budget)
     except _TomlScanLimitError:
         return False
 
@@ -1653,6 +1659,17 @@ class TOMLDiscovery(BaseDiscovery):
 
     file_format = "toml"
     mask = "*.toml"
+    _toml_budget: _TomlScanBudget | None = None
+
+    def discover(
+        self, *, eager: bool = False, hint: str | None = None
+    ) -> Generator[DiscoveryResult]:
+        """Share lexical work across TOML candidates in this run."""
+        self._toml_budget = _TomlScanBudget()
+        try:
+            yield from super().discover(eager=eager, hint=hint)
+        finally:
+            self._toml_budget = None
 
     def adjust_format(self, candidate: DiscoveryCandidate) -> None:
         """Override detected format, based on the file content."""
@@ -1665,11 +1682,13 @@ class TOMLDiscovery(BaseDiscovery):
         if path is None or not is_real_path(path):
             return
 
+        if self._toml_budget is not None and not self._toml_budget.remaining:
+            return
         sample = _new_format_sniff_budget(self).read(self.finder, path)
         if (
             sample is not None
             and sample[1]
-            and _is_go_i18n_toml(_decode_content(sample[0]))
+            and _is_go_i18n_toml(_decode_content(sample[0]), self._toml_budget)
         ):
             result["file_format"] = "go-i18n-toml"
 

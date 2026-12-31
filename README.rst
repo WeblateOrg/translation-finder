@@ -222,6 +222,11 @@ all configurable discovery limits. Use it without individual limit options.
 Internal parser safeguards and per-result format and encoding sampling limits
 remain active.
 
+Go-i18n TOML detection processes at most 16,384 lines and lexical tokens
+combined per file and 65,536 across a discovery run. Files where detection
+cannot finish within these limits keep the generic TOML format. These
+internal limits do not mark the results as truncated.
+
 Transifex configuration discovery follows the `Transifex client's INI syntax
 <https://github.com/transifex/cli/blob/devel/internal/txlib/config/local.go>`_,
 including comments, quoted values, backslash continuations, repeated-section
