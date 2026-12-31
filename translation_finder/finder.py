@@ -187,6 +187,7 @@ class Finder:
         if not isinstance(root, PurePath):
             root = Path(root)
         self.root = root
+        self.is_mock = mock is not None
         self.max_files = max_files
         self.max_dirs = max_dirs
         self.max_depth = max_depth

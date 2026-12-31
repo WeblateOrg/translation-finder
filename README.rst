@@ -149,6 +149,9 @@ Either field can appear independently, both can appear, or both can be absent.
 An absent field means discovery did not provide that setting; it does not
 necessarily mean the format does not support it. Discovery backends may also
 read settings from repository configuration, such as Transifex configuration.
+Filesystem discovery skips Transifex resources whose ``source_file`` passes
+through a symbolic link, including links inside the checkout. A source
+template that does not yet exist is allowed.
 
 Filename-based discovery first looks for an exact name derived from the
 filemask for ``new_base``. Otherwise, it prefers a discovered ``template`` when

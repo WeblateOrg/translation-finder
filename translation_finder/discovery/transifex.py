@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 from io import StringIO
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
+from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISREG
 from typing import TYPE_CHECKING, ClassVar
 
 from translation_finder.api import register_discovery
@@ -83,6 +84,37 @@ class TransifexDiscovery(BaseDiscovery):
             or ".." in normalized.split("/")
         )
 
+    def _is_safe_source(self, source: str) -> bool:
+        """Check each existing component without following repository links."""
+        parts = Path(source).parts
+        if (
+            not parts
+            or not self.is_safe_config_path(source)
+            or "\x00" in source
+            or any(PureWindowsPath(part).drive for part in parts)
+        ):
+            return False
+        if self.finder.is_mock:
+            return True
+
+        path = Path(self.finder.root)
+        for index, part in enumerate(parts):
+            path /= part
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                # A source template can be created after discovery.
+                return True
+            except OSError:
+                return False
+            expected_type = S_ISREG if index == len(parts) - 1 else S_ISDIR
+            if (
+                not expected_type(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT
+            ):
+                return False
+        return True
+
     def extract_section(
         self, section: str, values: Mapping[str, str]
     ) -> ResultDict | None:
@@ -113,7 +145,7 @@ class TransifexDiscovery(BaseDiscovery):
 
         if "source_file" in values:
             template = self.normalize_config_path(values["source_file"])
-            if not self.is_safe_config_path(template):
+            if not self._is_safe_source(template):
                 return None
             if template.lower().endswith(".pot"):
                 result["new_base"] = template
