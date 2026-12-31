@@ -2813,6 +2813,28 @@ class TransifexLineLimitTest(DiscoveryTestCase):
                     any(r.meta["discovery"] == "GettextDiscovery" for r in results)
                 )
 
+    def test_oversized_line_charges_rest_of_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            for name in ("a", "b"):
+                (root / name / ".tx").mkdir(parents=True)
+            oversized = "x" * (transifex_module.TRANSIFEX_CONFIG_MAX_LINE_BYTES + 1)
+            (root / "a/.tx/config").write_text(f"{oversized}\n# comment\n\n")
+            (root / "b/.tx/config").write_text(
+                "[valid]\nfile_filter=<lang>.po\ntype=PO\n"
+            )
+            backend = TransifexDiscovery(Finder(root))
+            for limit, expected in ((5, []), (6, ["valid"])):
+                with (
+                    self.subTest(limit=limit),
+                    patch.object(
+                        transifex_module, "TRANSIFEX_CONFIG_TOTAL_MAX_LINES", limit
+                    ),
+                ):
+                    self.assertEqual(
+                        [c.result["name"] for c in backend.get_masks()], expected
+                    )
+
     def test_config_line_limit_before_parsing(self) -> None:
         with (
             tempfile.TemporaryDirectory() as tmpdir,

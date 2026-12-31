@@ -239,7 +239,8 @@ allowance. A later, smaller file can still fit. Discovery checks at most
 blank lines. If another line would exceed this allowance, discovery skips
 the entire current configuration and stops processing Transifex files.
 Results from earlier configurations are retained. A physical line longer than
-4096 UTF-8 bytes (excluding the line ending) skips the entire file. A resolved
+4096 UTF-8 bytes (excluding the line ending) skips the entire file. Its
+remaining lines still count toward the shared allowance. A resolved
 discovery value longer than 4096 UTF-8 bytes skips its section. These fixed
 safeguards apply even with ``--unlimited`` and can omit resources without
 setting a truncation flag.

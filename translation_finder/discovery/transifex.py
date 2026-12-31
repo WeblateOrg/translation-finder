@@ -177,7 +177,7 @@ class TransifexDiscovery(BaseDiscovery):
                 candidate_names=("config",),
             )
         ):
-            if config_count >= TRANSIFEX_CONFIG_MAX_FILES:
+            if not remaining_lines or config_count >= TRANSIFEX_CONFIG_MAX_FILES:
                 break
             sample = self._read_run_sniff_sample(path, TRANSIFEX_CONFIG_MAX_BYTES)
             if sample is None:
@@ -192,17 +192,18 @@ class TransifexDiscovery(BaseDiscovery):
                 config_content = content.decode("utf-8-sig")
             except UnicodeDecodeError:
                 continue
-            # Validate the entire file before building any section dictionaries.
+            # Keep charging lines even after a long line disqualifies this file.
+            oversized = False
             for line in StringIO(config_content, newline=None):
                 if not remaining_lines:
                     return
                 remaining_lines -= 1
-                if (
-                    len(line.rstrip("\r\n").encode("utf-8"))
-                    > TRANSIFEX_CONFIG_MAX_LINE_BYTES
-                ):
-                    break
-            else:
+                if not oversized:
+                    oversized = (
+                        len(line.rstrip("\r\n").encode("utf-8"))
+                        > TRANSIFEX_CONFIG_MAX_LINE_BYTES
+                    )
+            if not oversized:
                 yield config_content
 
     def get_masks(
