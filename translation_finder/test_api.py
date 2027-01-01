@@ -763,11 +763,14 @@ class APITest(DiscoveryTestCase):  # ruff: ignore[too-many-public-methods]
                     "injected\x1b[31m.pot`\n"
                     "type = PO\n"
                 )
-                (root / ".tx" / "config").write_bytes(
-                    content.replace("\n", newline).encode("utf-8")
-                )
+                config = root / ".tx" / "config"
+                config.write_bytes(content.replace("\n", newline).encode("utf-8"))
+                # Windows rejects control characters in the source_file path.
+                path = config.relative_to(root)
+                results = discover(root, mock=([(config, path, path.as_posix())], []))
                 output = StringIO()
-                cli(args=[tmpdir], stdout=output)
+                with patch("translation_finder.api.discover", return_value=results):
+                    cli(args=[tmpdir], stdout=output)
 
                 self.assertEqual(
                     output.getvalue(),
