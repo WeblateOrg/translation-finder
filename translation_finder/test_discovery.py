@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 import tempfile
 from configparser import RawConfigParser
 from io import BytesIO
 from itertools import product
 from operator import itemgetter
 from pathlib import Path, PurePath, PurePosixPath
+from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_IFDIR
 from time import monotonic
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, SupportsIndex, cast
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 from . import api as api_module
@@ -3256,6 +3259,67 @@ type = PO
                 self.assertIsNone(
                     discovery.extract_section("invalid", config["invalid"])
                 )
+
+
+class TransifexSourcePathTest(DiscoveryTestCase):
+    @skipUnless(sys.platform != "win32", "Requires symlink support")  # pragma: no cover
+    def test_source_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            parent = Path(tmpdir)
+            root = parent / "repo"
+            (root / ".tx").mkdir(parents=True)
+            (root / "cs.po").touch()
+            (root / "en.po").touch()
+            (parent / "outside.pot").touch()
+            (root / "external.pot").symlink_to(parent / "outside.pot")
+            (root / "internal.po").symlink_to(root / "en.po")
+            (root / "broken.po").symlink_to(root / "missing.po")
+            (root / "linked").symlink_to(parent, target_is_directory=True)
+            for source in (
+                "external.pot",
+                "internal.po",
+                "broken.po",
+                "linked\\outside.pot",
+                "linked/missing.po",
+            ):
+                with self.subTest(source=source):
+                    (root / ".tx" / "config").write_text(
+                        f"[unsafe]\nfile_filter=<lang>.po\nsource_file={source}\ntype=PO\n"
+                        "[safe]\nfile_filter=safe/<lang>.po\nsource_file=missing.pot\ntype=PO\n"
+                    )
+                    (root / "safe").mkdir(exist_ok=True)
+                    (root / "safe" / "cs.po").touch()
+                    results = api_module.discover(root)
+                    self.assertEqual(
+                        [r["name"] for r in results if r.meta["origin"] == "Transifex"],
+                        ["safe"],
+                    )
+
+    def test_source_components(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "po").mkdir()
+            (root / "po" / "en.po").touch()
+            backend = TransifexDiscovery(Finder(root))
+            for source in ("po/en.po", "po/missing.po", "missing/en.po"):
+                self.assertTrue(backend._is_safe_source(source))
+            for source in ("po", ".", "po/en.po/file", "po/C:en.po", "po/\x00"):
+                self.assertFalse(backend._is_safe_source(source))
+            with patch.object(Path, "lstat", side_effect=PermissionError):
+                self.assertFalse(backend._is_safe_source("po/en.po"))
+            with patch.object(
+                Path,
+                "lstat",
+                return_value=SimpleNamespace(
+                    st_file_attributes=FILE_ATTRIBUTE_REPARSE_POINT, st_mode=S_IFDIR
+                ),
+            ):
+                self.assertFalse(backend._is_safe_source("po/en.po"))
+
+    def test_mock_source_avoids_filesystem(self) -> None:
+        backend = TransifexDiscovery(self.get_finder([]))
+        with patch.object(Path, "lstat", side_effect=AssertionError):
+            self.assertTrue(backend._is_safe_source("po/en.po"))
 
 
 class AppStoreDiscoveryTest(DiscoveryTestCase):
