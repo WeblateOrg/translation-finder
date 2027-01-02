@@ -1,11 +1,22 @@
 Changelog
 =========
 
-Unreleased
-----------
+3.13.0
+------
 
+* Released on 2nd January 2027.
+* Recognize language codes with both a script and a region, including known
+  numeric regions, in translation filenames.
 * Detect XLIFF 2.0 and 2.1 from the root version attribute, including single
   quotes, without mistaking a translation tool's version for the file format.
+* Recognize namespace-prefixed inline codes and standalone ``<ph>`` placeholders
+  when detecting XLIFF 2 format variants.
+* Skip Transifex resources whose ``source_file`` path contains a symbolic link.
+* Limit Transifex configuration parsing to 32,768 lines per discovery run,
+  including lines in rejected files.
+* Limit Go-i18n TOML detection per file and across each discovery run.
+  Files that exceed these limits retain the generic TOML format.
+* Updated test tooling, CI actions, and pre-commit hooks.
 
 3.12.0
 ------
